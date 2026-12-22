@@ -8,10 +8,69 @@ It will create the boats and move them through the zones for the simulation.
 #include <string>
 #include <vector>
 #include <format>
+#include <random>
 #include "Zone.h"
 #include "Boat.h"
 
 using namespace std;
+
+const int LOAD02 = 0; // index of load02 in the zones vector
+const int LOAD01 = 1; // index of load01 in the zones vector
+const int UNLOAD02 = 10; // index of unload02 in the zones vector
+const int UNLOAD01 = 11; // index of unload01 in the zones vector
+
+bool shouldLoadAtLoad02(const Boat& boatAhead) { // determines if the boat should get loaded at load02
+    if (boatAhead.boatZone == LOAD01 && boatAhead.loadedAtLoad02 == false) { // if the boat ahead is in the load01 zone and was not loaded by load02
+        return true; // the boat should load at load02
+    }
+    else {
+        return false; // the boat should not load at load02
+    }    
+}
+
+bool shouldUnloadAtUnload02(const Boat& boatAhead) { // determines if the boat should get unloaded at unload02
+    if (boatAhead.boatZone == UNLOAD01 && boatAhead.unloadedAtUnload02 == false) { // if the boat ahead is in the unload01 zone and was not unloaded by unload02
+        return true; // the boat should unload at unload02
+    }
+    else {
+        return false; // the boat should not unload at unload02
+    }    
+}
+
+bool canLeave(const Boat& boat, const Boat& partner, const Boat& boatAhead) {
+    if (boat.zoneTime > 0) {
+        return false;
+    }
+    if (boat.boatZone != LOAD01 && boat.boatZone != LOAD02 && boat.boatZone != UNLOAD01 && boat.boatZone != UNLOAD02) {
+        return true;
+    }
+    if (boat.boatZone == LOAD02 && boat.boatIsLoaded) {
+        return true;
+    }
+    if (boat.boatZone == LOAD02 && !shouldLoadAtLoad02(boatAhead)) {
+        return true;
+    }
+    if (boat.boatZone == LOAD01 && boat.loadedAtLoad02) {
+        return true;
+    }
+    if (boat.boatZone == LOAD01 && boat.boatIsLoaded && partner.boatZone == LOAD02 && partner.boatIsLoaded && partner.boat.zoneTime == 0){
+        return true;
+    }
+    if (boat.boatZone == UNLOAD02 && !boat.boatIsLoaded) {
+        return true;
+    }
+    if (boat.boatZone == UNLOAD02 && !shouldUnloadAtUnload02(boatAhead)){
+        return true;
+    }
+
+    if (boat.boatZone == UNLOAD01 && boat.unloadedAtUnload02) {
+        return true;
+    }
+    if (boat.boatZone == UNLOAD01 && !boat.boatIsLoaded && partner.boatZone == UNLOAD02 && !partner.boatIsLoaded && partner.zoneTime == 0) {
+        return true;
+    }
+    return false;
+}
 
 int countBoatsInZone(const std::vector<Boat>& boats, int zone) {
 
@@ -115,9 +174,16 @@ int main(){
     }
 
     // Print the boats and their zones
+    cout << "STARTING POINT\n++++++++++++++++++\n";
     for (int i = 0; i < boats.size(); i++) {
-        cout << "STARTING POINT\n+++++++++++++++++\n" << boats[i].name << " is in zone: " << zones[boats[i].boatZone].name << endl << "+++++++++++++++++\n" << endl;
+        cout << boats[i].name << " is in zone: " << zones[boats[i].boatZone].name << endl;
     }
+    cout << "+++++++++++++++++\n" << endl;
+
+    // guest counter
+    int guestsInQueue = 100000; // temporary standin for a real queue for testing
+    int totalGuestsCarried = 0; // amount of guests loaded onto the boats total
+    
 
 
     /*===============================
@@ -125,16 +191,35 @@ int main(){
     ============================== */
 
     for (int i = 0; i < 600; i++) { // loop through 600 seconds of the simulation
+
+
         for (int j = 0; j < boats.size(); j++) { // loop through all of the boats for each tick
+            const Boat& boatAhead = boats[(j + boats.size() - 1) % boats.size()]; // creates a constant named boatAhead so we don't have to calculate what the boat ahead is insid the condition logic each time
+            const Boat& partner = boats[(j + 1) % boats.size()]; // creats a constant named partner so we don't have to calculate what the partner boat is inside the condition logic each time
             if (boats[j].zoneTime != 0) { // if the boat is in a zone that has a time associated with it, we will decrement the zoneTime by 1 each tick
                 boats[j].zoneTime -= 1;
+
+
             } else { // if the boat is in a zone and has no time left in that zone, we will move the boat to the next zone in the zones vector
                 int nextZone = (boats[j].boatZone + 1) % zones.size(); // this gives us the index of the next zone in the zones vector, wrapping around to the beginning if we reach the end
                 int usedCapacity = countBoatsInZone(boats, nextZone); // this counts how many boats are currently in the next zone we're trying to move the boat into
+                
+                // the boat enters a new zone
                 if (zones[nextZone].boatCapacity > usedCapacity) { // if the next zone has space for the boat to move into, we will move the boat into that zone
                     boats[j].boatZone = nextZone; // sets the current boat's boatZone to the next zone
                     boats[j].zoneTime = zones[nextZone].zoneTime; // sets the current boat's zoneTime to the time of the next zone
-                    cout << boats[j].name << " moved from " << zones[(nextZone - 1 + zones.size()) % zones.size()].name << " to " << zones[nextZone].name << endl; // prints the boat's movement from the previous zone to the next zone
+
+                    //=== Set Station Time ===
+                    if ((boats[j].boatZone == LOAD01 || (boats[j].boatZone == LOAD02 && shouldLoadAtLoad02(boatAhead))) && boats[j].zoneTime == 0 && !boats[j].boatIsLoaded) {
+                        boats[j].zoneTime = randomInt(rng, 40, 60) + randomInt(rng, 1, 5); // assign a random number between 40 and 60 for guests loading and between 1 and 5 for the time it takes a cast member to dispatch the boat
+                        }
+                    
+                    else if ((boats[j].boatZone == UNLOAD01 || (boats[j].boatZone == UNLOAD02 && shouldUnloadAtUnload02(boatAhead))) && boats[j].zoneTime == 0 && boats[j].boatIsLoaded){
+                        boats[j].zoneTime = randomInt(rng, 30, 45); // assign a random number between 30 and 45 for guests getting out of the boat
+                    }
+                    
+                    // output when a boat enters a new zone
+                    cout << "tick # " << i << ": " << boats[j].name << " moved from " << zones[(nextZone - 1 + zones.size()) % zones.size()].name << " to " << zones[nextZone].name << endl; // prints the boat's movement from the previous zone to the next zone
                 }
             }
         }    
