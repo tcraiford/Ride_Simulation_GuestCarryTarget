@@ -146,7 +146,7 @@ int main(){
 
     // create the boats and add them to the vector
     for (int i = 0; i < numBoats; i++) {
-        Boat newBoat; // creates a new boat
+        Boat newBoat; // creates a new boat 
         newBoat.name = std::format("boat{:02}", i);    // converts the integer i to a string and adds it to the name of the boat
                                                         // the format function is used to add leading zeros to the boat name so that it is always two digits long
         boats.push_back(newBoat);
@@ -184,16 +184,65 @@ int main(){
         }
     }
 
-
+    /*==============================
+                Toggles
+    ==============================*/
+    const bool askGuestsPerHour = false; // true = ask the user how many guests enter per hour and how many hours in a park day, false = use a fixed vector of guests for a 12 hour day
+    const bool showMoves = false; // true = print every boat move
 
     // guest counter
-    int guestsInQueue = 100000; // temporary standin for a real queue for testing
+    int guestsInQueue = 0;
+    double guestsInQueueRollover = 0; // this is used to keep track of the decimal portion of the guestsInQueue calculation so that we don't lose any guests over time due to rounding errors
+    double guestsPerHour = 0; // holds the user's desired guests per hour
+    double guestsPerSecond = 0; // this is used to calculate how many guests enter the queue per second
     int totalGuestsCarried = 0; // amount of guests loaded onto the boats total
     int boatsDispatched = 0; // amount of boats that have been dispatched total
+    int hoursOpen = 0; // how many hours the ride is open per day
+    int secondsOpen = 0; // number of seconds/ticks the simulation will run for
 
-    std::mt19937 rng(41);
 
-    const bool showMoves = false; // true = print every boat move
+    std::mt19937 rng(42); // rng with a fixed seed for reproducibility. This will generate the same random numbers each time the program is run, which is useful for testing and debugging.
+
+    // set vector of guests for a 12 hour day if the user doesn't want to enter guests per hour
+    const std::vector<double> arrivalsByHour = {
+        1000, 2000, 3000, 4000, 4000, 3500, 3000, 2500, 2000, 1500, 1000, 500
+    };
+    
+    if (!askGuestsPerHour) {   
+        hoursOpen = arrivalsByHour.size() // how many hours the attraction has hardcoded to be open for a day. Could be hardcoded to 12 hours but running the math in case vector length changes
+        secondsOpen = arrivalsByHour.size() * 3600; // how many seconds the attraction is open
+    }
+    // Ask the user how many guests enter per hour
+    if (askGuestsPerHour) {
+        while (guestsPerHour <= 0) { // loop until the user enters a valid number of guests per hour
+            cout << "How many guests enter the queue per hour: ";
+            cin >> guestsPerHour; // guests entering the queue per hour to be divided out to per second
+
+            if (!cin) { // if the user enters a non-numerical value
+                cout << "Please enter a valid number." << endl;
+                cin.clear(); // clear the error flag
+                cin.ignore(numeric_limits<streamsize>::max(), '\n'); // ignore the rest of the line
+                guestsPerHour = 0; // sends us back to the beginning of the loop
+            }
+        }
+    
+        guestsPerSecond = guestsPerHour / 3600.0; // results in guests per second
+
+
+        // Ask the user how many hours in a day the ride is open. Cannot use just total simulation hours because there is a small ramp up at the beginning of the day where the queue may not support filling every boat to capacity. This will give a more accurate guests carried per hour number.
+        while (hoursOpen <= 0) {
+            cout << "How many hours is the attraction open per operating day: ";
+            cin >> hoursOpen; 
+
+            if (!cin) {
+                cout << "Please enter a valid integer." << endl;
+                cin.clear();
+                cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                hoursOpen = 0;
+            }
+        }
+        secondsOpen = hoursOpen * 3600; // converts the number of hours into seconds
+    }
     
     if (showMoves) {
         // Print the boats and their zones
@@ -209,7 +258,17 @@ int main(){
     loop through the simulation ticks
     ============================== */
 
-    for (int i = 0; i < 3600; i++) { // loop through 3600 seconds (one hour) of the simulation
+    for (int i = 0; i < secondsOpen; i++) { // loop for however many seconds or ticks the attraction is open for one simulated day
+
+        // === if using vector of guests entering queue ===
+        if (!askGuestsPerHour) {
+            guestsPerSecond = arrivalsByHour[i / 3600] / 3600; // if using the vector of guests, i/3600 gives us the index of what hour we're in and then dividing that value in the vector, which is the total guests per that hour, gives us guests per second for that hour
+        }
+
+        // === Calculate guests in queue each second ===
+        guestsInQueueRollover += guestsPerSecond; // add the new guests entering the queue to the rollover
+        guestsInQueue = guestsInQueue + static_cast<int>(guestsInQueueRollover); // removes the decimal from guestsInQueueRollover and makes it an int then adds it to the guests already in the queue
+        guestsInQueueRollover -= static_cast<int>(guestsInQueueRollover); // gives just the remaining decimal to hold over until the next tick
 
 
         for (int j = 0; j < boats.size(); j++) { // loop through all of the boats for each tick
@@ -284,9 +343,11 @@ int main(){
         }    
     }
     cout << "Total boats: " << boats.size() << endl;
+    cout << "# of guests entering queue per hour: " << guestsPerHour << endl;
     cout << "Total guests carried: " << totalGuestsCarried << endl;
+    cout << std::format("Average number of guests carried per hour: {:.2f}", static_cast<double>(totalGuestsCarried) / hoursOpen) << endl; // cast the number of guests to be a double so that if totalGuestsCarried doesn't divide evenly, we retain the decimal
     cout << "Guests left in queue: " << guestsInQueue << endl;
-    cout << "Guests carried per boat: " << totalGuestsCarried / boatsDispatched << endl; // we use boatsDispaced instead of boats.size() because some boats may not have been dispatched yet and would skew the average guests carried per boat
+    cout << std::format("Guests carried per boat: {:.2f}", static_cast<double>(totalGuestsCarried) / boatsDispatched) << endl; // we use boatsDispatched instead of boats.size() because some boats may not have been dispatched yet and would skew the average guests carried per boat
     cout << "# of boats dispatched: " << boatsDispatched << endl;
-    cout << "Average disptach interval: " << 3600.0 / (boatsDispatched / 2) << " seconds" << endl; // 3600 seconds in an hour divided by the number of boats dispatched divided by 2 (because 2 boats dispatch per dispatch interval)
+    cout << std::format("Average dispatch interval: {:.2f} seconds", secondsOpen / (boatsDispatched / 2.0)) << endl; // number of seconds open divided by the number of boats dispatched divided by 2 (because 2 boats dispatch per dispatch interval)
 };
