@@ -11,6 +11,7 @@ It will create the boats and move them through the zones for the simulation.
 #include <random>
 #include "Zone.h"
 #include "Boat.h"
+#include "Hour.h"
 
 using namespace std;
 
@@ -209,7 +210,7 @@ int main(){
     };
     
     if (!askGuestsPerHour) {   
-        hoursOpen = arrivalsByHour.size() // how many hours the attraction has hardcoded to be open for a day. Could be hardcoded to 12 hours but running the math in case vector length changes
+        hoursOpen = arrivalsByHour.size(); // how many hours the attraction has hardcoded to be open for a day. Could be hardcoded to 12 hours but running the math in case vector length changes
         secondsOpen = arrivalsByHour.size() * 3600; // how many seconds the attraction is open
     }
     // Ask the user how many guests enter per hour
@@ -244,6 +245,17 @@ int main(){
         secondsOpen = hoursOpen * 3600; // converts the number of hours into seconds
     }
     
+    /* =================================
+            Create Hours Vector
+    ==================================*/
+    std::vector<Hour> parkHours; // create a vector of Hour instances to hold the data for each hour of the day
+    for (int i = 0; i < hoursOpen; i++) { // loop through the number of hours the attraction is open and create an Hour instance for each hour and add it to the hours vector
+        Hour newHour;
+        newHour.name = std::format("hour{:02}", i);
+        parkHours.push_back(newHour);
+    }
+
+
     if (showMoves) {
         // Print the boats and their zones
         cout << "STARTING POINT\n++++++++++++++++++\n";
@@ -313,6 +325,7 @@ int main(){
                 boats[j].guestsOnBoard = guestsToBoard; // the guests are now on board and the number of guests is now held by the boat instance
                 guestsInQueue -= guestsToBoard; // remove the number of guests getting on the ride from the total number of guests available in the queue
                 totalGuestsCarried += guestsToBoard; // adds the number of guests getting on the ride to the total amount of guests who rode for the day
+                parkHours[i / 3600].guestsCarried += guestsToBoard; // adds the number of guests getting on the ride to the total amount of guests who rode for that hour
                 guestsToBoard = 0; // guests are on the boat and no longer waiting to board
 
                 // - set flag states for loading
@@ -340,10 +353,17 @@ int main(){
                 }
 
             }
-        }    
+        }   
+
+        // - Set lineRanOut flag for the hour -
+        if (!guestsInQueue > 0) {
+            parkHours[i / 3600].lineRanOut = true; // if the line runs out of guests at any tick during the hour, we set the lineRanOut flag to true for the entire hour
+        }
     }
     cout << "Total boats: " << boats.size() << endl;
-    cout << "# of guests entering queue per hour: " << guestsPerHour << endl;
+    if (askGuestsPerHour) {
+        cout << "# of guests entering queue per hour: " << guestsPerHour << endl;
+    }
     cout << "Total guests carried: " << totalGuestsCarried << endl;
     cout << std::format("Average number of guests carried per hour: {:.2f}", static_cast<double>(totalGuestsCarried) / hoursOpen) << endl; // cast the number of guests to be a double so that if totalGuestsCarried doesn't divide evenly, we retain the decimal
     cout << "Guests left in queue: " << guestsInQueue << endl;

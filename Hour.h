@@ -8,9 +8,9 @@ It sets the properties for the Hour class to determine if the hour had sustained
 
 #include <string>
 
-class Zone {
+class Hour {
     public:
-    std::string name; // Name of the zone
+    std::string name; // Name of the hour
     bool lineRanOut = false; // true if the queue hit 0 at any point in this hour
     int guestsCarried = 0; // amount of guests carried in this hour
 };
