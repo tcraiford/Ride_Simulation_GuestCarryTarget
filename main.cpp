@@ -14,6 +14,7 @@ It will create the boats and move them through the zones for the simulation.
 
 using namespace std;
 
+const int COVE02 = 2; // index of cove02 in the zones vector
 const int LOAD02 = 0; // index of load02 in the zones vector
 const int LOAD01 = 1; // index of load01 in the zones vector
 const int UNLOAD02 = 10; // index of unload02 in the zones vector
@@ -183,26 +184,32 @@ int main(){
         }
     }
 
-    // Print the boats and their zones
-    cout << "STARTING POINT\n++++++++++++++++++\n";
-    for (int i = 0; i < boats.size(); i++) {
-        cout << boats[i].name << " is in zone: " << zones[boats[i].boatZone].name << endl;
-    }
-    cout << "+++++++++++++++++\n" << endl;
+
 
     // guest counter
     int guestsInQueue = 100000; // temporary standin for a real queue for testing
     int totalGuestsCarried = 0; // amount of guests loaded onto the boats total
+    int boatsDispatched = 0; // amount of boats that have been dispatched total
 
-    std::mt19937 rng(42);
+    std::mt19937 rng(41);
+
+    const bool showMoves = false; // true = print every boat move
     
-
+    if (showMoves) {
+        // Print the boats and their zones
+        cout << "STARTING POINT\n++++++++++++++++++\n";
+        for (int i = 0; i < boats.size(); i++) {
+            cout << boats[i].name << " is in zone: " << zones[boats[i].boatZone].name << endl;
+    }
+    cout << "+++++++++++++++++\n" << endl;
+    }
+    
 
     /*===============================
     loop through the simulation ticks
     ============================== */
 
-    for (int i = 0; i < 2000; i++) { // loop through 2000 seconds of the simulation
+    for (int i = 0; i < 3600; i++) { // loop through 3600 seconds (one hour) of the simulation
 
 
         for (int j = 0; j < boats.size(); j++) { // loop through all of the boats for each tick
@@ -222,10 +229,14 @@ int main(){
                     boats[j].boatZone = nextZone; // sets the current boat's boatZone to the next zone
                     boats[j].zoneTime = zones[nextZone].zoneTime; // sets the current boat's zoneTime to the time of the next zone
 
-                   
+                    if (nextZone == COVE02) {
+                        boatsDispatched += 1; // if the boat is moving into cove02, we will increment the boatsDispatched counter by 1
+                    }                   
                     
                     // output when a boat enters a new zone
-                    cout << "tick # " << i << ": " << boats[j].name << " moved from " << zones[(nextZone - 1 + zones.size()) % zones.size()].name << " to " << zones[nextZone].name << endl; // prints the boat's movement from the previous zone to the next zone
+                    if (showMoves) {
+                        cout << "tick # " << i << ": " << boats[j].name << " moved from " << zones[(nextZone - 1 + zones.size()) % zones.size()].name << " to " << zones[nextZone].name << endl;
+                    }
                 }
             }
              // === Set Station Time and Guests Boarding ===
@@ -235,7 +246,7 @@ int main(){
 
                 // - Set number of guests that board the boat -
                 int guestsToBoard = randomInt(rng, 18, 23); // picks a random number of guests set to board the boat
-                if (guestsToBoard < guestsInQueue) { // if the random number of guests to board is more than the amount available in the queue, then the max to board will only be the max available in the queue
+                if (guestsToBoard > guestsInQueue) { // if the random number of guests to board is more than the amount available in the queue, then the max to board will only be the max available in the queue
                     guestsToBoard = guestsInQueue;
                 }
 
@@ -272,4 +283,10 @@ int main(){
             }
         }    
     }
+    cout << "Total boats: " << boats.size() << endl;
+    cout << "Total guests carried: " << totalGuestsCarried << endl;
+    cout << "Guests left in queue: " << guestsInQueue << endl;
+    cout << "Guests carried per boat: " << totalGuestsCarried / boatsDispatched << endl; // we use boatsDispaced instead of boats.size() because some boats may not have been dispatched yet and would skew the average guests carried per boat
+    cout << "# of boats dispatched: " << boatsDispatched << endl;
+    cout << "Average disptach interval: " << 3600.0 / (boatsDispatched / 2) << " seconds" << endl; // 3600 seconds in an hour divided by the number of boats dispatched divided by 2 (because 2 boats dispatch per dispatch interval)
 };
