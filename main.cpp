@@ -19,6 +19,7 @@ const int LOAD01 = 1; // index of load01 in the zones vector
 const int UNLOAD02 = 10; // index of unload02 in the zones vector
 const int UNLOAD01 = 11; // index of unload01 in the zones vector
 
+// determines if the boat should get loaded at load02 or be allowed to move forwards to load01. Works as part of canLeave()
 bool shouldLoadAtLoad02(const Boat& boatAhead) { // determines if the boat should get loaded at load02
     if (boatAhead.boatZone == LOAD01 && boatAhead.loadedAtLoad02 == false) { // if the boat ahead is in the load01 zone and was not loaded by load02
         return true; // the boat should load at load02
@@ -28,7 +29,8 @@ bool shouldLoadAtLoad02(const Boat& boatAhead) { // determines if the boat shoul
     }    
 }
 
-bool shouldUnloadAtUnload02(const Boat& boatAhead) { // determines if the boat should get unloaded at unload02
+// determines if the boat should get unloaded at unload2 or be allowed to move forwards to unload01. Works as part of canLeave()
+bool shouldUnloadAtUnload02(const Boat& boatAhead) { 
     if (boatAhead.boatZone == UNLOAD01 && boatAhead.unloadedAtUnload02 == false) { // if the boat ahead is in the unload01 zone and was not unloaded by unload02
         return true; // the boat should unload at unload02
     }
@@ -37,6 +39,7 @@ bool shouldUnloadAtUnload02(const Boat& boatAhead) { // determines if the boat s
     }    
 }
 
+// determines if a boat can leave the zone it is in for the next zone. Includes logic for boats at load/unload zones
 bool canLeave(const Boat& boat, const Boat& partner, const Boat& boatAhead) {
     if (boat.zoneTime > 0) {
         return false;
@@ -53,7 +56,7 @@ bool canLeave(const Boat& boat, const Boat& partner, const Boat& boatAhead) {
     if (boat.boatZone == LOAD01 && boat.loadedAtLoad02) {
         return true;
     }
-    if (boat.boatZone == LOAD01 && boat.boatIsLoaded && partner.boatZone == LOAD02 && partner.boatIsLoaded && partner.boat.zoneTime == 0){
+    if (boat.boatZone == LOAD01 && boat.boatIsLoaded && partner.boatZone == LOAD02 && partner.boatIsLoaded && partner.zoneTime == 0){
         return true;
     }
     if (boat.boatZone == UNLOAD02 && !boat.boatIsLoaded) {
@@ -72,6 +75,7 @@ bool canLeave(const Boat& boat, const Boat& partner, const Boat& boatAhead) {
     return false;
 }
 
+// counts how many boats are in a zone
 int countBoatsInZone(const std::vector<Boat>& boats, int zone) {
 
 	 int usedCapacity = 0; // this will count how many boats are currently in the zone we're checking
@@ -81,6 +85,12 @@ int countBoatsInZone(const std::vector<Boat>& boats, int zone) {
         }
     }
     return usedCapacity;
+}
+
+// create the random integer
+int randomInt(std::mt19937& rng, int low, int high) {
+    std::uniform_int_distribution<int> dist(low, high);
+    return dist(rng);
 }
 
 int main(){
@@ -183,6 +193,8 @@ int main(){
     // guest counter
     int guestsInQueue = 100000; // temporary standin for a real queue for testing
     int totalGuestsCarried = 0; // amount of guests loaded onto the boats total
+
+    std::mt19937 rng(42);
     
 
 
@@ -190,7 +202,7 @@ int main(){
     loop through the simulation ticks
     ============================== */
 
-    for (int i = 0; i < 600; i++) { // loop through 600 seconds of the simulation
+    for (int i = 0; i < 2000; i++) { // loop through 2000 seconds of the simulation
 
 
         for (int j = 0; j < boats.size(); j++) { // loop through all of the boats for each tick
@@ -205,22 +217,58 @@ int main(){
                 int usedCapacity = countBoatsInZone(boats, nextZone); // this counts how many boats are currently in the next zone we're trying to move the boat into
                 
                 // the boat enters a new zone
-                if (zones[nextZone].boatCapacity > usedCapacity) { // if the next zone has space for the boat to move into, we will move the boat into that zone
+                if (zones[nextZone].boatCapacity > usedCapacity && canLeave(boats[j], partner, boatAhead)) {    // if the next zone has space for the boat to move into, we will move the boat into that zone.
+                                                                                                                // this also checks if the boat can leave the zone it is currently in, which includes logic for boats at load/unload zones
                     boats[j].boatZone = nextZone; // sets the current boat's boatZone to the next zone
                     boats[j].zoneTime = zones[nextZone].zoneTime; // sets the current boat's zoneTime to the time of the next zone
 
-                    //=== Set Station Time ===
-                    if ((boats[j].boatZone == LOAD01 || (boats[j].boatZone == LOAD02 && shouldLoadAtLoad02(boatAhead))) && boats[j].zoneTime == 0 && !boats[j].boatIsLoaded) {
-                        boats[j].zoneTime = randomInt(rng, 40, 60) + randomInt(rng, 1, 5); // assign a random number between 40 and 60 for guests loading and between 1 and 5 for the time it takes a cast member to dispatch the boat
-                        }
-                    
-                    else if ((boats[j].boatZone == UNLOAD01 || (boats[j].boatZone == UNLOAD02 && shouldUnloadAtUnload02(boatAhead))) && boats[j].zoneTime == 0 && boats[j].boatIsLoaded){
-                        boats[j].zoneTime = randomInt(rng, 30, 45); // assign a random number between 30 and 45 for guests getting out of the boat
-                    }
+                   
                     
                     // output when a boat enters a new zone
                     cout << "tick # " << i << ": " << boats[j].name << " moved from " << zones[(nextZone - 1 + zones.size()) % zones.size()].name << " to " << zones[nextZone].name << endl; // prints the boat's movement from the previous zone to the next zone
                 }
+            }
+             // === Set Station Time and Guests Boarding ===
+            if ((boats[j].boatZone == LOAD01 || (boats[j].boatZone == LOAD02 && shouldLoadAtLoad02(boatAhead))) && boats[j].zoneTime == 0 && !boats[j].boatIsLoaded) {
+                // - Set random load time -
+                boats[j].zoneTime = randomInt(rng, 40, 60) + randomInt(rng, 1, 5); // assign a random number between 40 and 60 for guests loading and between 1 and 5 for the time it takes a cast member to dispatch the boat
+
+                // - Set number of guests that board the boat -
+                int guestsToBoard = randomInt(rng, 18, 23); // picks a random number of guests set to board the boat
+                if (guestsToBoard < guestsInQueue) { // if the random number of guests to board is more than the amount available in the queue, then the max to board will only be the max available in the queue
+                    guestsToBoard = guestsInQueue;
+                }
+
+                // - Load the guests onto the boat and adjust the queue -
+                boats[j].guestsOnBoard = guestsToBoard; // the guests are now on board and the number of guests is now held by the boat instance
+                guestsInQueue -= guestsToBoard; // remove the number of guests getting on the ride from the total number of guests available in the queue
+                totalGuestsCarried += guestsToBoard; // adds the number of guests getting on the ride to the total amount of guests who rode for the day
+                guestsToBoard = 0; // guests are on the boat and no longer waiting to board
+
+                // - set flag states for loading
+                boats[j].boatIsLoaded = true; // says the boat is now loaded
+                boats[j].unloadedAtUnload02 = false; // reset the unloadedAtUnload02 flag
+                if (boats[j].boatZone == LOAD02) {
+                    boats[j].loadedAtLoad02 = true; // if the boat is being loaded at load02, we set this flag to true so that it doesn't try to get loaded again when it moves up to load01
+                }
+
+            }
+            
+            // === Set Station Time and Guests Unloading ===
+            else if ((boats[j].boatZone == UNLOAD01 || (boats[j].boatZone == UNLOAD02 && shouldUnloadAtUnload02(boatAhead))) && boats[j].zoneTime == 0 && boats[j].boatIsLoaded){
+                // - Set random unload time -
+                boats[j].zoneTime = randomInt(rng, 30, 45); // assign a random number between 30 and 45 for guests getting out of the boat
+
+                // - remove guests from the boats -
+                boats[j].guestsOnBoard = 0; // set guests on board to 0 when they unload from the boat
+
+                // - set flag states for unloading -
+                boats[j].boatIsLoaded = false;
+                boats[j].loadedAtLoad02 = false;
+                if (boats[j].boatZone == UNLOAD02) {
+                    boats[j].unloadedAtUnload02 = true;
+                }
+
             }
         }    
     }
