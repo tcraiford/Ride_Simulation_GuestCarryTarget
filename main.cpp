@@ -89,6 +89,27 @@ int countBoatsInZone(const std::vector<Boat>& boats, int zone) {
     return usedCapacity;
 }
 
+void printStats(const std::vector<Hour>& hours) {
+    if (hours.empty()) {
+        std::cout << "No hours data available." << std::endl;
+        return;
+    }
+
+    int guests = 0;
+    int boatsSent = 0;
+    for (int i = 0; i < hours.size(); ++i) {
+        guests += hours[i].guestsCarried;
+        boatsSent += hours[i].boatsDispatched;
+    }
+
+    cout << "Number of hours: " << hours.size() << endl;
+    cout << "Total guests carried: " << guests << endl;
+    cout << std::format("Average number of guests carried per hour: {:.2f}", static_cast<double>(guests) / hours.size()) << endl;
+    cout << std::format("Average number of guests carried per boat: {:.2f}", static_cast<double>(guests) / boatsSent) << endl;
+    cout << "Number of boats dispatched: " << boatsSent << endl;
+    cout << std::format("Average dispatch interval: {:.2f} seconds", (hours.size() * 3600) / (boatsSent / 2.0)) << endl;
+}
+
 // create the random integer
 int randomInt(std::mt19937& rng, int low, int high) {
     std::uniform_int_distribution<int> dist(low, high);
@@ -302,6 +323,7 @@ int main(){
 
                     if (nextZone == COVE02) {
                         boatsDispatched += 1; // if the boat is moving into cove02, we will increment the boatsDispatched counter by 1
+                        parkHours[i / 3600].boatsDispatched += 1; // if the boat is moving into cove02, we will increment the boatsDispatched counter for that hour by 1
                     }                   
                     
                     // output when a boat enters a new zone
@@ -360,14 +382,29 @@ int main(){
             parkHours[i / 3600].lineRanOut = true; // if the line runs out of guests at any tick during the hour, we set the lineRanOut flag to true for the entire hour
         }
     }
+
+    // copy every hour that had sustained demand into its own list
+    std::vector<Hour> demandHours;
+    for (int i = 0; i < parkHours.size(); i++) {
+        if (!parkHours[i].lineRanOut) {
+            demandHours.push_back(parkHours[i]);
+        }
+    }
+
+    /* ===============================
+                Print Results
+    ============================== */
+
     cout << "Total boats: " << boats.size() << endl;
+
     if (askGuestsPerHour) {
         cout << "# of guests entering queue per hour: " << guestsPerHour << endl;
     }
-    cout << "Total guests carried: " << totalGuestsCarried << endl;
-    cout << std::format("Average number of guests carried per hour: {:.2f}", static_cast<double>(totalGuestsCarried) / hoursOpen) << endl; // cast the number of guests to be a double so that if totalGuestsCarried doesn't divide evenly, we retain the decimal
     cout << "Guests left in queue: " << guestsInQueue << endl;
-    cout << std::format("Guests carried per boat: {:.2f}", static_cast<double>(totalGuestsCarried) / boatsDispatched) << endl; // we use boatsDispatched instead of boats.size() because some boats may not have been dispatched yet and would skew the average guests carried per boat
-    cout << "# of boats dispatched: " << boatsDispatched << endl;
-    cout << std::format("Average dispatch interval: {:.2f} seconds", secondsOpen / (boatsDispatched / 2.0)) << endl; // number of seconds open divided by the number of boats dispatched divided by 2 (because 2 boats dispatch per dispatch interval)
+
+    cout << "\nAll Hours Summary\n++++++++++++++++++\n"; // includes hours where the line ran out of guests
+    printStats(parkHours);
+
+    cout << "\nHours with Demand Summary\n++++++++++++++++++\n"; // only includes hours where the line did not run out of guests
+    printStats(demandHours);
 };
